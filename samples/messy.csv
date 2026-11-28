@@ -1,0 +1,12 @@
+name;email;signup_date;amount;city;notes
+  Ahmed Ali ;ahmed@example.com;45292;1.234,50; cairo ;first order
+Ø³Ø§Ø±Ø© Ø­Ø³Ù†;sara@example.com;45305;89,90;Giza;
+Omar  Khaled;omar@example;45310;12.00;CAIRO;no @ in email
+Ahmed Ali;ahmed@example.com;45292;1.234,50;cairo;first order
+;;;;;
+Ù…Ù†Ù‰ Ø¥Ø¨Ø±Ø§Ù‡ÙŠÙ…;mona@example.com;45320;1.500,00;Alexandria;vip
+Youssef;youssef@example.com;not a date;abc;Cairo;junk amount
+  Nour Adel  ;nour@example.com;45331;250,75;cairo;
+Hassan;hassan@example.com;45340;1.000,00;Luxor;
+Ahmed Ali;ahmed@example.com;45292;1.234,50;cairo;first order
+Layla;layla@example.com;45350;75,00;Aswan;

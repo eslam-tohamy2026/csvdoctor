@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>csvdoctor - messy spreadsheets, cleaned in the browser</title>
+<meta name="description" content="Repair CSV files offline: double-encoded Arabic, wrong delimiters, Excel date serials, 1.234,56 numbers, duplicates, bad emails. Export clean CSV, TSV or JSON.">
+<style>
+  :root {
+    --bg: #080d0c;
+    --panel: #0e1715;
+    --panel-2: #0a1211;
+    --line: #1c2b28;
+    --line-soft: #16211f;
+    --ink: #e8f2ee;
+    --dim: #8fa8a0;
+    --dimmer: #617a73;
+    --accent: #34d399;
+    --accent-ink: #04231a;
+    --err: #f87171;
+    --warn: #fbbf24;
+    --info: #60a5fa;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background:
+      radial-gradient(900px 420px at 12% -10%, rgba(52,211,153,.10), transparent 70%),
+      radial-gradient(700px 320px at 95% 0%, rgba(96,165,250,.05), transparent 70%),
+      var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 26px 22px 60px; }
+
+  header { display: flex; align-items: center; gap: 16px; padding-bottom: 22px; border-bottom: 1px solid var(--line-soft); }
+  .mark { width: 34px; height: 34px; flex: 0 0 34px; }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 650; }
+  .brand p { margin: 0; color: var(--dim); font-size: 13px; }
+  .head-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+  .pill { font-size: 11.5px; color: var(--dim); border: 1px solid var(--line); background: var(--panel-2); padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill b { color: var(--accent); font-weight: 600; }
+
+  .grid { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; gap: 18px; margin-top: 20px; align-items: start; }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
+
+  .card { background: linear-gradient(180deg, rgba(255,255,255,.02), transparent 40%), var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .card + .card { margin-top: 18px; }
+  .card-h { display: flex; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--line-soft); }
+  .card-h h2 { margin: 0; font-size: 12px; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); font-weight: 650; }
+  .card-h .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .card-b { padding: 16px; }
+
+  .drop { border: 1.5px dashed #26382f; border-radius: 11px; padding: 18px 14px; text-align: center; cursor: pointer; background: var(--panel-2); transition: border-color .15s, background .15s; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: #0e1a16; }
+  .drop .big { font-size: 14px; font-weight: 600; }
+  .drop .small { color: var(--dimmer); font-size: 12.5px; margin-top: 4px; }
+
+  textarea { width: 100%; margin-top: 12px; min-height: 190px; resize: vertical; background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; font: 12px/1.65 var(--mono); white-space: pre; }
+  textarea:focus { outline: none; border-color: #2f4a40; }
+
+  button { font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--line); background: #12201c; color: var(--ink); padding: 8px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 7px; transition: background .12s, border-color .12s, transform .06s; }
+  button:hover { background: #172a24; border-color: #2a4038; }
+  button:active { transform: translateY(1px); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: #22b47f; font-weight: 650; }
+  button.primary:hover { background: #55e0ac; }
+  button.ghost { background: transparent; }
+  button:disabled { opacity: .45; cursor: default; }
+
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .field label { display: block; font-size: 11.5px; color: var(--dim); margin-bottom: 4px; }
+  .field select, .field input { width: 100%; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink); border-radius: 8px; padding: 7px 9px; font: 12.5px var(--mono); }
+  .field select:focus { outline: none; border-color: #2f4a40; }
+
+  .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+  .tg { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--dim); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; cursor: pointer; }
+  .tg input { accent-color: var(--accent); margin: 0; }
+  .tg.on { color: var(--ink); border-color: #2b4038; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip { font: 11.5px var(--mono); color: var(--dim); background: var(--panel-2); border: 1px solid var(--line-soft); border-radius: 7px; padding: 5px 8px; }
+  .chip b { color: var(--ink); font-weight: 600; }
+  .chip.ok { color: #b6f0d6; border-color: #1f4034; background: rgba(52,211,153,.07); }
+
+  .list { border: 1px solid var(--line-soft); border-radius: 10px; overflow: hidden; }
+  .item { display: flex; gap: 10px; align-items: baseline; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+  .item:last-child { border-bottom: 0; }
+  .item .tick { color: var(--accent); font-family: var(--mono); font-size: 12px; }
+  .sev { font: 600 10px/1 var(--mono); text-transform: uppercase; letter-spacing: .07em; padding: 4px 6px; border-radius: 5px; }
+  .sev.error { color: #ffd7d7; background: rgba(248,113,113,.16); border: 1px solid rgba(248,113,113,.32); }
+  .sev.warn { color: #ffe6bd; background: rgba(251,191,36,.14); border: 1px solid rgba(251,191,36,.3); }
+  .sev.info { color: #d6e6ff; background: rgba(96,165,250,.13); border: 1px solid rgba(96,165,250,.28); }
+  .item .msg { color: #cfdcd7; }
+
+  .tablewrap { border: 1px solid var(--line-soft); border-radius: 10px; overflow: auto; max-height: 430px; }
+  table { border-collapse: collapse; width: 100%; font: 12.5px/1.5 var(--mono); }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  th { position: sticky; top: 0; background: #101c19; color: #bfe6d6; font-weight: 600; z-index: 1; border-bottom: 1px solid #22332e; }
+  td { color: #d3e0db; }
+  tr:hover td { background: #0f1a17; }
+  td.empty { color: #3f544d; }
+  .tablefoot { display: flex; gap: 14px; color: var(--dimmer); font-size: 12px; margin-top: 8px; }
+
+  footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--line-soft); color: var(--dimmer); font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; }
+  footer .sp { margin-left: auto; }
+  kbd { font: 11px var(--mono); background: #12201c; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; color: var(--dim); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .empty-state { padding: 28px 14px; text-align: center; color: var(--dimmer); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg class="mark" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="31" height="31" rx="8" stroke="#22332e" stroke-width="1.6"/>
+      <rect x="7" y="9" width="20" height="3" rx="1.5" fill="#34d399"/>
+      <rect x="7" y="15.5" width="14" height="3" rx="1.5" fill="#2c4a40"/>
+      <rect x="7" y="22" width="17" height="3" rx="1.5" fill="#2c4a40"/>
+      <circle cx="25.5" cy="24" r="3.2" fill="#34d399"/>
+    </svg>
+    <div class="brand">
+      <h1>csvdoctor</h1>
+      <p>Messy spreadsheets, cleaned in the browser.</p>
+    </div>
+    <div class="head-right">
+      <span class="pill"><b>100% offline</b> · your data never leaves this page</span>
+      <a class="pill" href="https://github.com/eslam-tohamy2026/csvdoctor">GitHub</a>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div>
+      <section class="card">
+        <div class="card-h"><h2>Input</h2><div class="right"><button class="ghost" id="sample">Load messy sample</button></div></div>
+        <div class="card-b">
+          <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a CSV file">
+            <div class="big" id="dropBig">Drop a CSV or TSV file</div>
+            <div class="small" id="dropSmall">or click to choose · or paste below</div>
+            <input type="file" id="file" accept=".csv,.tsv,.txt" class="sr">
+          </div>
+          <textarea id="input" spellcheck="false" placeholder="name;email;signup_date&#10;Ahmed;ahmed@example.com;45292"></textarea>
+          <div class="row">
+            <span class="chip" id="detected">waiting for data</span>
+            <span class="chip" id="rowcount">0 rows</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>Repairs</h2></div>
+        <div class="card-b">
+          <div class="toggles">
+            <label class="tg on"><input type="checkbox" id="repair" checked> Fix broken text</label>
+            <label class="tg on"><input type="checkbox" id="trim" checked> Trim cells</label>
+            <label class="tg on"><input type="checkbox" id="dedupe" checked> Drop duplicates</label>
+            <label class="tg on"><input type="checkbox" id="dates" checked> Excel dates</label>
+            <label class="tg on"><input type="checkbox" id="numbers" checked> 1.234,56 numbers</label>
+            <label class="tg on"><input type="checkbox" id="headers" checked> Tidy headers</label>
+          </div>
+          <div class="field" style="margin-top:12px">
+            <label for="delimiter">Delimiter</label>
+            <select id="delimiter">
+              <option value="auto">Detect automatically</option>
+              <option value=",">Comma ,</option>
+              <option value=";">Semicolon ;</option>
+              <option value="tab">Tab</option>
+              <option value="|">Pipe |</option>
+            </select>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div>
+      <section class="card">
+        <div class="card-h">
+          <h2>Result</h2>
+          <div class="right">
+            <button id="csv">CSV</button>
+            <button id="tsv">TSV</button>
+            <button id="json">JSON</button>
+            <button class="primary" id="report">Report</button>
+          </div>
+        </div>
+        <div class="card-b">
+          <div class="chips" id="chips"></div>
+          <div id="changes"></div>
+          <div id="issues" style="margin-top:14px"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>Preview</h2><div class="right"><span class="chip" id="previewNote">cleaned data</span></div></div>
+        <div class="card-b">
+          <div class="tablewrap" id="tableWrap"><div class="empty-state">Load the sample or paste your own file to see it cleaned.</div></div>
+          <div class="tablefoot" id="tableFoot"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <span>csvdoctor 1.0.0</span>
+    <span>Zero dependencies · one HTML page · <code>connect-src 'none'</code></span>
+    <span class="sp">Also a CLI: <kbd>node cli.js messy.csv --out clean.csv --report report.md</kbd></span>
+  </footer>
+</div>
+
+<script src="app.js"></script>
+<script src="samples/messy.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var C = window.Csvdoctor;
+  var state = { name: 'data.csv', delimiter: ',', repaired: false, result: null, raw: '' };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  }
+
+  function chosenDelimiter(text) {
+    var v = $('delimiter').value;
+    if (v === 'auto') return C.sniffDelimiter(text).delimiter;
+    if (v === 'tab') return '\t';
+    return v;
+  }
+
+  function run() {
+    var text = $('input').value;
+    state.raw = text;
+    if (!text.trim()) {
+      state.result = null;
+      $('chips').innerHTML = '';
+      $('changes').innerHTML = '';
+      $('issues').innerHTML = '';
+      $('tableWrap').innerHTML = '<div class="empty-state">Load the sample or paste your own file to see it cleaned.</div>';
+      $('tableFoot').innerHTML = '';
+      $('detected').textContent = 'waiting for data';
+      $('rowcount').textContent = '0 rows';
+      return;
+    }
+
+    var repaired = { changed: false, cells: 0 };
+    if ($('repair').checked) {
+      repaired = C.repairMojibake(text);
+      if (repaired.changed) text = repaired.text;
+    }
+    var delimiter = chosenDelimiter(text);
+    var rows = C.parseDelimited(text, delimiter);
+    var result = C.cleanTable(rows, {
+      trim: $('trim').checked,
+      dedupe: $('dedupe').checked,
+      dates: $('dates').checked,
+      numbers: $('numbers').checked,
+      headers: $('headers').checked
+    });
+    if (repaired.changed) result.changes.unshift('Repaired double-encoded text in ' + repaired.cells + ' place(s) (UTF-8 read as Windows-1252)');
+
+    state.result = result;
+    state.delimiter = delimiter;
+    state.repaired = repaired.changed;
+
+    $('detected').textContent = 'delimiter ' + (delimiter === '\t' ? 'tab' : delimiter) + (repaired.changed ? ' · broken text repaired' : '');
+    $('rowcount').textContent = rows.length + ' rows read';
+
+    var chips = [];
+    chips.push('<span class="chip"><b>' + result.stats.inputRows + '</b> rows in</span>');
+    chips.push('<span class="chip"><b>' + result.stats.outputRows + '</b> rows out</span>');
+    chips.push('<span class="chip"><b>' + result.stats.columns + '</b> columns</span>');
+    chips.push('<span class="chip ' + (result.changes.length ? 'ok' : '') + '"><b>' + result.changes.length + '</b> repairs</span>');
+    chips.push('<span class="chip"><b>' + result.issues.length + '</b> issues</span>');
+    $('chips').innerHTML = chips.join('');
+
+    if (result.changes.length) {
+      $('changes').innerHTML = '<div class="list">' + result.changes.map(function (c) {
+        return '<div class="item"><span class="tick">fixed</span><span class="msg">' + esc(c) + '</span></div>';
+      }).join('') + '</div>';
+    } else {
+      $('changes').innerHTML = '<div class="list"><div class="item"><span class="tick">ok</span><span class="msg">Nothing needed repairing. The file is already clean.</span></div></div>';
+    }
+
+    if (result.issues.length) {
+      $('issues').innerHTML = '<div class="list">' + result.issues.map(function (i) {
+        return '<div class="item"><span class="sev ' + i.severity + '">' + i.severity + '</span><span class="msg">' + esc(i.message) + '</span></div>';
+      }).join('') + '</div>';
+    } else {
+      $('issues').innerHTML = '';
+    }
+
+    renderTable(result);
+  }
+
+  function renderTable(result) {
+    var maxRows = 60;
+    var body = result.body.slice(0, maxRows);
+    var html = '<table><thead><tr>';
+    result.headers.forEach(function (h) {
+      html += '<th>' + esc(h) + '</th>';
+    });
+    html += '</tr></thead><tbody>';
+    body.forEach(function (row) {
+      html += '<tr>';
+      result.headers.forEach(function (_, i) {
+        var v = row[i] == null ? '' : row[i];
+        html += '<td dir="auto" class="' + (String(v).trim() === '' ? 'empty' : '') + '">' + esc(v) + '</td>';
+      });
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+    $('tableWrap').innerHTML = html;
+    $('tableFoot').innerHTML = '<span>' + result.stats.outputRows + ' rows · ' + result.stats.columns + ' columns</span>' +
+      (result.stats.outputRows > maxRows ? '<span>showing the first ' + maxRows + '</span>' : '') +
+      '<span>every cell trimmed, quoted correctly, UTF-8 on export</span>';
+  }
+
+  function download(name, text, mime) {
+    var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  }
+
+  function base() { return (state.name || 'data').replace(/\.[^.]+$/, ''); }
+
+  $('csv').addEventListener('click', function () {
+    if (!state.result) return;
+    download(base() + '.clean.csv', C.toDelimited(state.result.rows, ',', false), 'text/csv;charset=utf-8');
+  });
+  $('tsv').addEventListener('click', function () {
+    if (!state.result) return;
+    download(base() + '.clean.tsv', C.toDelimited(state.result.rows, '\t', false), 'text/tab-separated-values;charset=utf-8');
+  });
+  $('json').addEventListener('click', function () {
+    if (!state.result) return;
+    var rows = state.result.body.map(function (row) {
+      var obj = {};
+      state.result.headers.forEach(function (h, i) { obj[h] = row[i]; });
+      return obj;
+    });
+    download(base() + '.clean.json', JSON.stringify(rows, null, 2), 'application/json;charset=utf-8');
+  });
+  $('report').addEventListener('click', function () {
+    if (!state.result) return;
+    download(base() + '.csvdoctor.md', C.toMarkdownReport(state.result, {
+      file: state.name, delimiter: state.delimiter, repaired: state.repaired
+    }), 'text/markdown;charset=utf-8');
+  });
+
+  $('sample').addEventListener('click', function () {
+    if (!window.CSV_SAMPLE) { $('dropSmall').textContent = 'sample unavailable'; return; }
+    $('input').value = window.CSV_SAMPLE;
+    state.name = 'messy.csv';
+    $('dropBig').textContent = 'messy.csv';
+    $('dropSmall').textContent = 'semicolons, broken Arabic, Excel dates, duplicates';
+    run();
+  });
+
+  ['repair', 'trim', 'dedupe', 'dates', 'numbers', 'headers'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      this.parentElement.classList.toggle('on', this.checked);
+      run();
+    });
+  });
+  $('delimiter').addEventListener('change', run);
+
+  var timer = null;
+  $('input').addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(run, 300);
+  });
+
+  var drop = $('drop'), file = $('file');
+  drop.addEventListener('click', function () { file.click(); });
+  drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') file.click(); });
+  ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function (e) {
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) readFile(f);
+  });
+  file.addEventListener('change', function () { if (file.files[0]) readFile(file.files[0]); });
+
+  function readFile(f) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      $('input').value = String(reader.result || '');
+      state.name = f.name;
+      $('dropBig').textContent = f.name;
+      $('dropSmall').textContent = 'click to replace';
+      run();
+    };
+    reader.readAsText(f);
+  }
+
+  if ((location.hash === '#demo' || location.hash === '#sample') && window.CSV_SAMPLE) {
+    $('input').value = window.CSV_SAMPLE;
+    state.name = 'messy.csv';
+    $('dropBig').textContent = 'messy.csv';
+    $('dropSmall').textContent = 'semicolons, broken Arabic, Excel dates, duplicates';
+  }
+  run();
+})();
+</script>
+</body>
+</html>
