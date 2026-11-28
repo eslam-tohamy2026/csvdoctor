@@ -320,6 +320,14 @@ test('bare thousands in a proven European column convert too', function () {
   assert.equal(r.rows[2][0], '2500');
 });
 
+test('a column mixing US and European numbers is flagged, not guessed', function () {
+  var rows = [['amount'], ['1,234.56'], ['2.500,00'], ['99.00']];
+  var r = C.cleanTable(rows, {});
+  assert.equal(r.rows[1][0], '1,234.56');
+  assert.equal(r.rows[2][0], '2.500,00');
+  assert.ok(r.issues.some(function (i) { return i.column === 'amount' && i.message.indexOf('mixes European') !== -1; }));
+});
+
 test('junk in a mostly-numeric column is flagged', function () {
   var rows = [['amount'], ['12.00'], ['7.50'], ['abc'], ['9.99']];
   var r = C.cleanTable(rows, {});

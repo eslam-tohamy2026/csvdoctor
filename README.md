@@ -54,7 +54,7 @@ node cli.js messy.csv --out clean.csv --report report.md
 Or with npm (no dependencies to install):
 
 ```bash
-npm test          # runs the 55-test suite
+npm test          # runs the 56-test suite
 npx csvdoctor messy.csv --out clean.csv
 ```
 
@@ -123,7 +123,7 @@ csvdoctor is the tool for one job — take a broken export and hand back a clean
 node test.js
 ```
 
-55 tests: mojibake round trip on Arabic (including mixed genuine/broken lines and triple-encoded text), clean text left alone, delimiter sniffing for all four, RFC 4180 quoting and embedded newlines, mid-field quotes, unterminated quotes, CR-only line endings, Excel serials (including the 1900 leap-year bug, fractional serials and out-of-range values), slash dates in both orders and ambiguous ones, European and US numbers, currency symbols, dedupe (exact and case-insensitive), header repair, invalid emails, ragged rows, junk numbers, column stats, empty input, and the CLI end to end (encoding, date order, dry run, `--out -`, exit codes).
+56 tests: mojibake round trip on Arabic (including mixed genuine/broken lines and triple-encoded text), clean text left alone, delimiter sniffing for all four, RFC 4180 quoting and embedded newlines, mid-field quotes, unterminated quotes, CR-only line endings, Excel serials (including the 1900 leap-year bug, fractional serials and out-of-range values), slash dates in both orders and ambiguous ones, European and US numbers, currency symbols, dedupe (exact and case-insensitive), header repair, invalid emails, ragged rows, junk numbers, column stats, empty input, and the CLI end to end (encoding, date order, dry run, `--out -`, exit codes).
 
 ## Limits, said plainly
 

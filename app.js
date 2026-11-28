@@ -596,6 +596,13 @@
           });
           if (convertedU) changes.push('Normalised ' + convertedU + ' number(s) in "' + name + '" from 1,234.56 to 1234.56');
         } else {
+          // A column mixing US and European styles cannot be converted
+          // column-wide, and converting each value by its own pattern
+          // would guess wrong on bare values like "1,234" — so say so
+          // and leave the numbers alone.
+          if (european > 0 && usThousands > 0) {
+            issues.push({ column: name, severity: 'info', message: '"' + name + '" mixes European (12,34) and US (1,234.56) number styles; left unchanged' });
+          }
           // A column that is mostly one thousands style but has a bare
           // "1.234" in it: that value is ambiguous (1234 or 1.234), so
           // flag it instead of guessing.

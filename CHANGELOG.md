@@ -80,7 +80,7 @@ work; two behaviours changed on purpose (see "Changed").
   is a comma.
 - `repairMojibake()` returns an extra `passes` field (how many encoding
   layers were undone).
-- Tests grew from 16 to 55.
+- Tests grew from 16 to 56.
 
 ## 1.0.0 — 2026-11-28
 
