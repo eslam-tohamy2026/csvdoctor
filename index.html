@@ -161,16 +161,34 @@
             <label class="tg on"><input type="checkbox" id="dates" checked> Excel dates</label>
             <label class="tg on"><input type="checkbox" id="numbers" checked> 1.234,56 numbers</label>
             <label class="tg on"><input type="checkbox" id="headers" checked> Tidy headers</label>
+            <label class="tg"><input type="checkbox" id="dedupeInsensitive"> Merge case-only dupes</label>
           </div>
-          <div class="field" style="margin-top:12px">
-            <label for="delimiter">Delimiter</label>
-            <select id="delimiter">
-              <option value="auto">Detect automatically</option>
-              <option value=",">Comma ,</option>
-              <option value=";">Semicolon ;</option>
-              <option value="tab">Tab</option>
-              <option value="|">Pipe |</option>
-            </select>
+          <div class="row">
+            <div class="field" style="flex:1;min-width:140px">
+              <label for="delimiter">Delimiter</label>
+              <select id="delimiter">
+                <option value="auto">Detect automatically</option>
+                <option value=",">Comma ,</option>
+                <option value=";">Semicolon ;</option>
+                <option value="tab">Tab</option>
+                <option value="|">Pipe |</option>
+              </select>
+            </div>
+            <div class="field" style="flex:1;min-width:140px">
+              <label for="encoding">File encoding</label>
+              <select id="encoding">
+                <option value="utf-8">UTF-8</option>
+                <option value="windows-1252">Windows-1252</option>
+              </select>
+            </div>
+            <div class="field" style="flex:1;min-width:140px">
+              <label for="dateorder">01/02/2024 means</label>
+              <select id="dateorder">
+                <option value="auto">Detect automatically</option>
+                <option value="dmy">Day first</option>
+                <option value="mdy">Month first</option>
+              </select>
+            </div>
           </div>
         </div>
       </section>
@@ -195,6 +213,13 @@
       </section>
 
       <section class="card">
+        <div class="card-h"><h2>Column profile</h2><div class="right"><span class="chip" id="profileNote">types &amp; stats</span></div></div>
+        <div class="card-b">
+          <div class="tablewrap" id="profileWrap" style="max-height:260px"><div class="empty-state">Load a file to see each column's type, fill rate and — for numbers — min, max and mean.</div></div>
+        </div>
+      </section>
+
+      <section class="card">
         <div class="card-h"><h2>Preview</h2><div class="right"><span class="chip" id="previewNote">cleaned data</span></div></div>
         <div class="card-b">
           <div class="tablewrap" id="tableWrap"><div class="empty-state">Load the sample or paste your own file to see it cleaned.</div></div>
@@ -205,7 +230,7 @@
   </div>
 
   <footer>
-    <span>csvdoctor 1.0.0</span>
+    <span>csvdoctor 2.0.0</span>
     <span>Zero dependencies · one HTML page · <code>connect-src 'none'</code></span>
     <span class="sp">Also a CLI: <kbd>node cli.js messy.csv --out clean.csv --report report.md</kbd></span>
   </footer>
@@ -240,27 +265,32 @@
       $('changes').innerHTML = '';
       $('issues').innerHTML = '';
       $('tableWrap').innerHTML = '<div class="empty-state">Load the sample or paste your own file to see it cleaned.</div>';
+      $('profileWrap').innerHTML = '<div class="empty-state">Load a file to see each column\'s type, fill rate and — for numbers — min, max and mean.</div>';
       $('tableFoot').innerHTML = '';
       $('detected').textContent = 'waiting for data';
       $('rowcount').textContent = '0 rows';
       return;
     }
 
-    var repaired = { changed: false, cells: 0 };
+    var repaired = { changed: false, cells: 0, passes: 0 };
     if ($('repair').checked) {
       repaired = C.repairMojibake(text);
       if (repaired.changed) text = repaired.text;
     }
     var delimiter = chosenDelimiter(text);
-    var rows = C.parseDelimited(text, delimiter);
+    var parsed = C.parseDelimitedWithErrors(text, delimiter);
+    var rows = parsed.rows;
     var result = C.cleanTable(rows, {
       trim: $('trim').checked,
       dedupe: $('dedupe').checked,
+      dedupeInsensitive: $('dedupeInsensitive').checked,
       dates: $('dates').checked,
       numbers: $('numbers').checked,
-      headers: $('headers').checked
+      headers: $('headers').checked,
+      dateOrder: $('dateorder').value,
+      parseErrors: parsed.errors
     });
-    if (repaired.changed) result.changes.unshift('Repaired double-encoded text in ' + repaired.cells + ' place(s) (UTF-8 read as Windows-1252)');
+    if (repaired.changed) result.changes.unshift('Repaired double-encoded text in ' + repaired.cells + ' place(s) (UTF-8 read as Windows-1252)' + (repaired.passes > 1 ? ' — ' + repaired.passes + ' layers undone' : ''));
 
     state.result = result;
     state.delimiter = delimiter;
@@ -294,6 +324,19 @@
     }
 
     renderTable(result);
+    renderProfile(result);
+  }
+
+  function renderProfile(result) {
+    var hasStats = result.columns.some(function (c) { return c.min != null; });
+    var html = '<table><thead><tr><th>Column</th><th>Type</th><th>Filled</th><th>Empty</th><th>Distinct</th>' +
+      (hasStats ? '<th>Min</th><th>Max</th><th>Mean</th>' : '') + '</tr></thead><tbody>';
+    result.columns.forEach(function (c) {
+      html += '<tr><td>' + esc(c.name) + '</td><td>' + esc(c.type) + '</td><td>' + c.filled + '</td><td>' + c.empty + '</td><td>' + c.distinct + '</td>' +
+        (hasStats ? '<td>' + (c.min == null ? '—' : esc(c.min)) + '</td><td>' + (c.max == null ? '—' : esc(c.max)) + '</td><td>' + (c.mean == null ? '—' : esc(c.mean)) + '</td>' : '') + '</tr>';
+    });
+    html += '</tbody></table>';
+    $('profileWrap').innerHTML = html;
   }
 
   function renderTable(result) {
@@ -350,7 +393,8 @@
   $('report').addEventListener('click', function () {
     if (!state.result) return;
     download(base() + '.csvdoctor.md', C.toMarkdownReport(state.result, {
-      file: state.name, delimiter: state.delimiter, repaired: state.repaired
+      file: state.name, delimiter: state.delimiter, repaired: state.repaired,
+      dateOrder: $('dateorder').value
     }), 'text/markdown;charset=utf-8');
   });
 
@@ -363,13 +407,18 @@
     run();
   });
 
-  ['repair', 'trim', 'dedupe', 'dates', 'numbers', 'headers'].forEach(function (id) {
+  ['repair', 'trim', 'dedupe', 'dates', 'numbers', 'headers', 'dedupeInsensitive'].forEach(function (id) {
     $(id).addEventListener('change', function () {
       this.parentElement.classList.toggle('on', this.checked);
       run();
     });
   });
   $('delimiter').addEventListener('change', run);
+  $('dateorder').addEventListener('change', run);
+  $('encoding').addEventListener('change', function () {
+    if (state.fileBuffer) readBuffer(state.fileBuffer, state.name);
+    else run();
+  });
 
   var timer = null;
   $('input').addEventListener('input', function () {
@@ -391,13 +440,24 @@
   function readFile(f) {
     var reader = new FileReader();
     reader.onload = function () {
-      $('input').value = String(reader.result || '');
-      state.name = f.name;
-      $('dropBig').textContent = f.name;
-      $('dropSmall').textContent = 'click to replace';
-      run();
+      state.fileBuffer = reader.result;
+      readBuffer(reader.result, f.name);
     };
-    reader.readAsText(f);
+    reader.readAsArrayBuffer(f);
+  }
+
+  function readBuffer(buf, name) {
+    // Decode with the encoding the user picked: a Windows-1252 export
+    // read as UTF-8 would otherwise come back full of replacement
+    // characters before the repair pass ever sees it.
+    var text;
+    try { text = new TextDecoder($('encoding').value || 'utf-8').decode(buf); }
+    catch (e) { text = new TextDecoder('utf-8').decode(buf); }
+    $('input').value = text;
+    state.name = name;
+    $('dropBig').textContent = name;
+    $('dropSmall').textContent = 'click to replace';
+    run();
   }
 
   if ((location.hash === '#demo' || location.hash === '#sample') && window.CSV_SAMPLE) {
